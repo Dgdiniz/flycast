@@ -1381,6 +1381,7 @@ void retro_reset()
 	// have changed since the game loaded.
 	if (disk_index < disk_paths.size())
 		game_data = disk_paths[disk_index];
+	disc_tray_open = false;
 
 	config::ScreenStretching = 100;
 	if (!loadGame())

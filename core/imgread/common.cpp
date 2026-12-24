@@ -15,6 +15,8 @@ Disc *cdio_parse(const char *file, std::vector<u8> *digest);
 static u32 NullDriveDiscType;
 Disc* disc;
 static int schedId = -1;
+// Console time at which the lid was last opened
+static u64 lidOpenedAt;
 
 constexpr Disc* (*drivers[])(const char* path, std::vector<u8> *digest)
 {
@@ -150,6 +152,7 @@ void openLid()
 	settings.content.path.clear();
 	termDrive();
 	NullDriveDiscType = Open;
+	lidOpenedAt = sh4_sched_now64();
 	gd_setdisc();
 }
 
@@ -348,8 +351,22 @@ u32 libGDR_GetDiscType()
 		return NullDriveDiscType;
 }
 
+// The drive is busy for a second after the lid was closed
+static int closeLid()
+{
+	sns_asc = 4;
+	sns_ascq = 1;
+	sns_key = 2;
+	SecNumber.Status = GD_BUSY;
+
+	return SH4_MAIN_CLOCK;
+}
+
 static int discSwapCallback(int tag, int sch_cycl, int jitter, void *arg)
 {
+	if (disc != nullptr && SecNumber.Status == GD_OPEN)
+		return closeLid();
+
 	if (disc != nullptr)
 		// The lid was closed
 		sns_asc = 0x28;
@@ -371,12 +388,14 @@ void insertDisk(const std::string& path)
 	if (!doDiscSwap(path))
 		throw FlycastException(i18n::Ts("This media cannot be loaded"));
 	settings.content.path = path;
-	// Drive is busy after the lid was closed
-	sns_asc = 4;
-	sns_ascq = 1;
-	sns_key = 2;
-	SecNumber.Status = GD_BUSY;
-	sh4_sched_request(schedId, SH4_MAIN_CLOCK); // 1 s
+	// A frontend may open the lid, change the disc and close the lid between two
+	// frames. A game that waits for the lid to open would never see it do so:
+	// the lid stays open for a second at least.
+	const u64 openFor = sh4_sched_now64() - lidOpenedAt;
+	if (disc != nullptr && SecNumber.Status == GD_OPEN && openFor < SH4_MAIN_CLOCK)
+		sh4_sched_request(schedId, SH4_MAIN_CLOCK - (int)openFor);
+	else
+		sh4_sched_request(schedId, closeLid());
 }
 
 }
