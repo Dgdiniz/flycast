@@ -407,7 +407,7 @@ struct maple_sega_vmu: maple_base
 			ERROR_LOG(MAPLE, "VMU %s: I/O error", logical_port);
 			return false;
 		}
-		if (std::fwrite(flash_data, sizeof(flash_data), 1, file) != 1) {
+		if (std::fwrite(flash_data, sizeof(flash_data), 1, file) != 1 || std::fflush(file) != 0) {
 			ERROR_LOG(MAPLE, "Failed to write the VMU %s to disk", logical_port);
 			return false;
 		}
@@ -703,8 +703,11 @@ struct maple_sega_vmu: maple_base
 								if (!fullSave())
 									return MDRE_FileError;
 							}
+							// Flushed at once: the last block a game writes is the card's directory,
+							// and who keeps the file may read it while the game goes on.
 							else if (std::fseek(file, write_adr, SEEK_SET) != 0
-									|| std::fwrite(&flash_data[write_adr], write_len, 1, file) != 1)
+									|| std::fwrite(&flash_data[write_adr], write_len, 1, file) != 1
+									|| std::fflush(file) != 0)
 							{
 								ERROR_LOG(MAPLE, "Failed to save VMU %s: I/O error", logical_port);
 								return MDRE_FileError; // I/O error
