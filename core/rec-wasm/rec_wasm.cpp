@@ -63,6 +63,11 @@ constexpr u32 HotRuns = 100;
 // to wait before the next ones: about 8 ms
 constexpr size_t BatchSize = 64;
 constexpr u32 BatchPeriod = 3600;
+// A small module costs the browser about as much time as a large one, and some
+// versions of Chromium keep a megabyte for each. So blocks wait until there are
+// this many of them, or until one of them has run this many times.
+constexpr size_t BatchWanted = 32;
+constexpr u32 UrgentRuns = 2000;
 
 template<typename F>
 u32 functionIndex(F *function) {
@@ -118,6 +123,7 @@ public:
 	void reset() override
 	{
 		queue.clear();
+		urgent = false;
 		for (Block *block : blocks)
 			if (block != nullptr)
 				release(block);
@@ -174,10 +180,15 @@ public:
 			}
 		}
 		// Memory accesses can only be translated in C++
-		else if (++block->runs >= HotRuns && !block->queued)
+		else if (++block->runs >= HotRuns)
 		{
-			block->queued = true;
-			queue.push_back(block);
+			if (!block->queued)
+			{
+				block->queued = true;
+				queue.push_back(block);
+			}
+			else if (block->runs >= UrgentRuns)
+				urgent = true;
 		}
 		ctx->cycle_counter -= block->guest_cycles;
 		executeBlock(*ctx, *block);
@@ -248,9 +259,10 @@ private:
 	{
 		ctx->cycle_counter += SH4_TIMESLICE;
 		const bool interrupted = UpdateSystem_INTC();
-		if (++slices >= BatchPeriod && !queue.empty())
+		if (++slices >= BatchPeriod && !queue.empty() && (urgent || queue.size() >= BatchWanted))
 		{
 			slices = 0;
+			urgent = false;
 			compileQueue();
 		}
 		return interrupted;
@@ -321,6 +333,8 @@ private:
 	std::deque<Block *> queue;
 	// Time slices since the last ones were
 	u32 slices = 0;
+	// One of them has run a lot since it was queued
+	bool urgent = false;
 	// The core has been asked to stop, and compiled code has already started the next time slice
 	bool stopped = false;
 };
