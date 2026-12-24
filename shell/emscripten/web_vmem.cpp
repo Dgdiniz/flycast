@@ -34,6 +34,9 @@
 #include "rend/TexCache.h"
 
 #include <cstring>
+#include <utility>
+#include <vector>
+#include <xxhash.h>
 
 namespace virtmem
 {
@@ -71,6 +74,32 @@ void lockedWrite(void *p)
 	if (VramLockedWrite((u8 *)p))
 		return;
 	region_unlock(p, 1);
+}
+
+// The locked pages somebody may be writing to, and what each of them held
+static std::vector<std::pair<uintptr_t, u64>> watchedPages;
+
+static u64 hashPage(uintptr_t page) {
+	return XXH3_64bits((const void *)(page * PAGE_SIZE), PAGE_SIZE);
+}
+
+void watchWrites(void *start, size_t len)
+{
+	// Nothing ran since the last call
+	if (!watchedPages.empty())
+		return;
+	const uintptr_t last = ((uintptr_t)start + len - 1) / PAGE_SIZE;
+	for (uintptr_t page = (uintptr_t)start / PAGE_SIZE; page <= last; page++)
+		if (lockedPages[page])
+			watchedPages.emplace_back(page, hashPage(page));
+}
+
+void findWrites()
+{
+	for (const auto& [page, hash] : watchedPages)
+		if (lockedPages[page] && hashPage(page) != hash)
+			lockedWrite((void *)(page * PAGE_SIZE));
+	watchedPages.clear();
 }
 
 bool region_set_exec(void *start, size_t len) {

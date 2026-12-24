@@ -68,6 +68,7 @@
 #include "cfg/option.h"
 #include "version.h"
 #include "oslib/oslib.h"
+#include "oslib/virtmem.h"
 #include "rend/CustomTexture.h"
 #include "oslib/i18n.h"
 #include "input/dreampotato.h"
@@ -1296,6 +1297,9 @@ void retro_run()
 		glsm_ctl(GLSM_CTL_STATE_BIND, nullptr);
 #endif
 
+	// The frontend may have written over the game's code
+	virtmem::findWrites();
+
 	// On the first call, we start the emulator
 	if (first_run)
 		emu.start();
@@ -2472,7 +2476,11 @@ void retro_unload_game()
 void *retro_get_memory_data(unsigned type)
 {
    if (type == RETRO_MEMORY_SYSTEM_RAM)
+   {
+      // The frontend may write there with this pointer
+      virtmem::watchWrites(&mem_b[0], RAM_SIZE);
       return &mem_b[0];
+   }
    return nullptr;
 }
 

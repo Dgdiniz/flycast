@@ -85,10 +85,18 @@ static inline void beforeWrite(T *p)
 	if (__builtin_expect(lockedPages[(uintptr_t)p / PAGE_SIZE], 0))
 		lockedWrite((void *)p);
 }
+
+// For a frontend that was given a pointer to this memory and writes with no such call.
+// watchWrites() remembers what the locked pages hold, and findWrites(), to be called
+// before the console runs again, does for each that has changed what lockedWrite() does.
+void watchWrites(void *start, std::size_t len);
+void findWrites();
 #else
 static inline void beforeWrite(void *p, std::size_t len) {}
 template<typename T>
 static inline void beforeWrite(T *p) {}
+static inline void watchWrites(void *start, std::size_t len) {}
+static inline void findWrites() {}
 #endif
 
 } // namespace vmem
