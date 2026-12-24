@@ -1069,6 +1069,8 @@ else()
 	if(EMSCRIPTEN)
 		target_sources(${PROJECT_NAME} PRIVATE
 			core/rec-wasm/compiler.cpp
+			core/rec-wasm/fpu.cpp
+			core/rec-wasm/fpu.h
 			core/rec-wasm/rec_wasm.cpp
 			core/rec-wasm/rec_wasm.h
 			core/rec-wasm/region.cpp

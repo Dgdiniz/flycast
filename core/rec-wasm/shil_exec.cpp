@@ -21,6 +21,7 @@
 
 #if FEAT_SHREC == DYNAREC_JIT && HOST_CPU == CPU_WASM32
 #include "rec_wasm.h"
+#include "fpu.h"
 #include "hw/sh4/sh4_core.h"
 #include "hw/sh4/sh4_interrupts.h"
 #include "hw/sh4/sh4_mem.h"
@@ -207,19 +208,19 @@ public:
 			break;
 		case shop_cvt_i2f_n:
 		case shop_cvt_i2f_z:
-			setf(op.rd, (f32)(s32)get(op.rs1));
+			setf(op.rd, toSingle((s32)get(op.rs1)));
 			break;
 		case shop_fadd:
-			setf(op.rd, getf(op.rs1) + getf(op.rs2));
+			setf(op.rd, fpuAdd(getf(op.rs1), getf(op.rs2)));
 			break;
 		case shop_fsub:
-			setf(op.rd, getf(op.rs1) - getf(op.rs2));
+			setf(op.rd, fpuAdd(getf(op.rs1), -getf(op.rs2)));
 			break;
 		case shop_fmul:
-			setf(op.rd, getf(op.rs1) * getf(op.rs2));
+			setf(op.rd, toSingle((f64)getf(op.rs1) * getf(op.rs2)));
 			break;
 		case shop_fdiv:
-			setf(op.rd, getf(op.rs1) / getf(op.rs2));
+			setf(op.rd, toSingle((f64)getf(op.rs1) / getf(op.rs2)));
 			break;
 		case shop_fabs:
 			set(op.rd, get(op.rs1) & 0x7fffffff);
@@ -228,22 +229,24 @@ public:
 			set(op.rd, get(op.rs1) ^ 0x80000000);
 			break;
 		case shop_fsqrt:
-			setf(op.rd, __builtin_sqrtf(getf(op.rs1)));
+			setf(op.rd, toSingle(__builtin_sqrt((f64)getf(op.rs1))));
 			break;
 		case shop_fsrra:
-			setf(op.rd, 1.f / __builtin_sqrtf(getf(op.rs1)));
+			setf(op.rd, fpuReciprocalSqrt(getf(op.rs1)));
 			break;
 		case shop_fmac:
-			// WebAssembly has no fused multiply-add. The product is exact in double
-			// precision, and the rounding of the sum only shows when it falls halfway
-			// between two values, or so close that double precision can't tell.
-			setf(op.rd, (f32)((f64)getf(op.rs2) * (f64)getf(op.rs3) + (f64)getf(op.rs1)));
+			setf(op.rd, fpuMultiplyAdd(getf(op.rs1), getf(op.rs2), getf(op.rs3)));
 			break;
 		case shop_fipr:
-			setf(op.rd, shil_opcl_fipr::f1::impl(vector(op.rs1), vector(op.rs2)));
+			setf(op.rd, fpuInnerProduct(vector(op.rs1), vector(op.rs2)));
 			break;
 		case shop_ftrv:
-			shil_opcl_ftrv::f1::impl(vector(op.rd), vector(op.rs1), vector(op.rs2));
+			{
+				std::array<f32, 4> result;
+				for (int i = 0; i < 4; i++)
+					result[i] = fpuInnerProduct(vector(op.rs1), vector(op.rs2) + i, 4);
+				memcpy(vector(op.rd), result.data(), sizeof(result));
+			}
 			break;
 		case shop_frswap:
 			shil_opcl_frswap::f1::impl((u64 *)vector(op.rd2), (u64 *)vector(op.rd), (u64 *)vector(op.rs1), (u64 *)vector(op.rs2));

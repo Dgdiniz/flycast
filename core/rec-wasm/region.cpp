@@ -74,6 +74,12 @@ OpRegs registersOf(const shil_opcode& op)
 		regs.contextOut = regs.contextIn;
 		break;
 
+	case shop_ftrv:
+		add(regs.in, op.rs1);
+		add(regs.contextIn, op.rs2);
+		add(regs.out, op.rd);
+		break;
+
 	case shop_div1:
 		// reads the Q and M bits and sets Q
 		regs.in.set(reg_sr_status);

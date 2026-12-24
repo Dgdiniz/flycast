@@ -50,7 +50,6 @@ enum Op : u16
 	op_else = 0x05,
 	op_end = 0x0b,
 	op_br = 0x0c,
-	op_br_if = 0x0d,
 	op_return = 0x0f,
 	op_call = 0x10,
 	op_call_indirect = 0x11,
@@ -112,19 +111,15 @@ enum Op : u16
 	i64_shr_u = 0x88,
 	f32_abs = 0x8b,
 	f32_neg = 0x8c,
-	f32_sqrt = 0x91,
-	f32_add = 0x92,
-	f32_sub = 0x93,
-	f32_mul = 0x94,
-	f32_div = 0x95,
+	f64_sqrt = 0x9f,
 	f64_add = 0xa0,
 	f64_mul = 0xa2,
+	f64_div = 0xa3,
 
 	i32_wrap_i64 = 0xa7,
 	i64_extend_i32_s = 0xac,
 	i64_extend_i32_u = 0xad,
-	f32_convert_i32_s = 0xb2,
-	f32_demote_f64 = 0xb6,
+	f64_convert_i32_s = 0xb7,
 	f64_promote_f32 = 0xbb,
 	i32_reinterpret_f32 = 0xbc,
 	f32_reinterpret_i32 = 0xbe,
@@ -137,12 +132,27 @@ enum Op : u16
 	// after a 0xfd prefix
 	v128_load = 0xfd00,
 	v128_store = 0xfd0b,
-	v128_load64_zero = 0xfd5d,
-	f32x4_extract_lane = 0xfd1f,
+	i8x16_shuffle = 0xfd0d,
+	f32x4_splat = 0xfd13,
 	f64x2_splat = 0xfd14,
-	f64x2_promote_low_f32x4 = 0xfd5f,
+	f32x4_extract_lane = 0xfd1f,
+	f32x4_replace_lane = 0xfd20,
+	f64x2_extract_lane = 0xfd21,
+	f64x2_replace_lane = 0xfd22,
+	i32x4_le_u = 0xfd3e,
+	i32x4_ge_u = 0xfd40,
+	f64x2_ne = 0xfd48,
+	v128_and = 0xfd4e,
+	v128_or = 0xfd50,
+	v128_load64_zero = 0xfd5d,
 	f32x4_demote_f64x2_zero = 0xfd5e,
+	f64x2_promote_low_f32x4 = 0xfd5f,
+	i32x4_bitmask = 0xfda4,
+	i32x4_add = 0xfdae,
+	i64x2_eq = 0xfdd6,
+	f32x4_abs = 0xfde0,
 	f64x2_add = 0xfdf0,
+	f64x2_sub = 0xfdf1,
 	f64x2_mul = 0xfdf2,
 };
 
@@ -262,6 +272,14 @@ public:
 	void lane(Op o, u8 n) {
 		op(o);
 		code.byte(n);
+	}
+	// A vector of two halves out of the four that two vectors have
+	void halves(u8 first, u8 second)
+	{
+		op(i8x16_shuffle);
+		for (u8 half : { first, second })
+			for (u8 i = 0; i < 8; i++)
+				code.byte(half * 8 + i);
 	}
 
 	// Blocks, loops and conditions. They return a label, for branch().

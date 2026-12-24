@@ -8,6 +8,9 @@
 #if defined(__ANDROID__) && HOST_CPU == CPU_ARM
 #include <fenv.h>
 #endif
+#if HOST_CPU == CPU_WASM32
+#include "rec-wasm/fpu.h"
+#endif
 
 Sh4RCB* p_sh4rcb;
 
@@ -121,7 +124,8 @@ static void setHostRoundingMode(u32 roundingMode, u32 denorm2zero)
 				: "x10"
             );
 	#elif HOST_CPU == CPU_WASM32
-		// WebAssembly always rounds to the nearest value and keeps denormals: there is no mode to set.
+		// There is no mode to set: the recompiler computes what it would give
+		recwasm::setFpuMode(roundingMode == 1, denorm2zero == 1);
     #else
 	#error "SetFloatStatusReg: Unsupported platform"
     #endif

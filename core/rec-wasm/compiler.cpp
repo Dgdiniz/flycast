@@ -25,6 +25,7 @@
 
 #if FEAT_SHREC == DYNAREC_JIT && HOST_CPU == CPU_WASM32
 #include "rec_wasm.h"
+#include "fpu.h"
 #include "hw/mem/addrspace.h"
 #include "hw/sh4/sh4_core.h"
 #include "hw/sh4/sh4_interrupts.h"
@@ -55,6 +56,27 @@ u32 addressOf(T *p) {
 void blockCheckFail(u32 addr) {
 	rdv_BlockCheckFail(addr);
 }
+
+// The bits of singles without their sign
+constexpr u32 FirstNormal = 0x00800000;
+constexpr u32 Infinity32 = 0x7f800000;
+
+struct alignas(16) Vector {
+	std::array<u32, 4> v;
+};
+
+// Finds the results that take C++. They are up to the first normal number, that
+// a denormal one may have been rounded to, but not zero: up to `rareLast` once
+// 1 is subtracted. Or from infinity on, for those not a number: same, once
+// infinity is subtracted. The vector has twice the same result, for one test each.
+const Vector rareStart {{ 0u - 1, 0u - Infinity32, 1u << 31, 1u << 31 }};
+const Vector rareLast {{ FirstNormal - 1, ~Infinity32 & ~(1u << 31), 0, 0 }};
+// With four different results it takes two comparisons
+const Vector minusOne {{ ~0u, ~0u, ~0u, ~0u }};
+const Vector rareSmall {{ FirstNormal - 1, FirstNormal - 1, FirstNormal - 1, FirstNormal - 1 }};
+const Vector infinity {{ Infinity32, Infinity32, Infinity32, Infinity32 }};
+// The bits of a double that a single doesn't have
+const Vector extraBits {{ 0x1fffffff, 0, 0x1fffffff, 0 }};
 
 class RegionCompiler
 {
@@ -502,13 +524,6 @@ private:
 		f.op(o);
 		popf(op.rd);
 	}
-	void binaryFloat(const shil_opcode& op, Op o)
-	{
-		pushf(op.rs1);
-		pushf(op.rs2);
-		f.op(o);
-		popf(op.rd);
-	}
 
 	// The low half of the 64-bit value on the stack goes to rd, the high one to rd2
 	void popPair(const shil_opcode& op, u32 highShift = 32)
@@ -830,20 +845,22 @@ private:
 		case shop_cvt_i2f_n:
 		case shop_cvt_i2f_z:
 			push(op.rs1);
-			f.op(f32_convert_i32_s);
+			f.op(f64_convert_i32_s);
+			f.op(f64x2_splat);
+			toSingles();
+			f.lane(f32x4_extract_lane, 0);
 			popf(op.rd);
 			break;
 		case shop_fadd:
-			binaryFloat(op, f32_add);
-			break;
 		case shop_fsub:
-			binaryFloat(op, f32_sub);
+			add(op);
 			break;
 		case shop_fmul:
-			binaryFloat(op, f32_mul);
-			break;
 		case shop_fdiv:
-			binaryFloat(op, f32_div);
+			pushDouble(op.rs1);
+			pushDouble(op.rs2);
+			f.op(op.op == shop_fmul ? f64_mul : f64_div);
+			popDouble(op.rd);
 			break;
 		case shop_fabs:
 			unaryFloat(op, f32_abs);
@@ -852,26 +869,24 @@ private:
 			unaryFloat(op, f32_neg);
 			break;
 		case shop_fsqrt:
-			unaryFloat(op, f32_sqrt);
+			pushDouble(op.rs1);
+			f.op(f64_sqrt);
+			popDouble(op.rd);
 			break;
 		case shop_fsrra:
-			f.f32(0x3f800000);	// 1
-			pushf(op.rs1);
-			f.op(f32_sqrt);
-			f.op(f32_div);
-			popf(op.rd);
+			f.i32(1);
+			f.op(f64_convert_i32_s);
+			pushDouble(op.rs1);
+			f.op(f64_sqrt);
+			f.op(f64x2_splat);
+			toSingles();
+			f.op(f64x2_promote_low_f32x4);
+			f.lane(f64x2_extract_lane, 0);
+			f.op(f64_div);
+			popDouble(op.rd);
 			break;
 		case shop_fmac:
-			pushf(op.rs2);
-			f.op(f64_promote_f32);
-			pushf(op.rs3);
-			f.op(f64_promote_f32);
-			f.op(f64_mul);
-			pushf(op.rs1);
-			f.op(f64_promote_f32);
-			f.op(f64_add);
-			f.op(f32_demote_f64);
-			popf(op.rd);
+			multiplyAdd(op);
 			break;
 		case shop_fseteq:
 		case shop_fsetgt:
@@ -883,16 +898,13 @@ private:
 		case shop_fipr:
 			for (int i = 0; i < 4; i++)
 			{
-				pushf(op.rs1, i);
-				f.op(f64_promote_f32);
-				pushf(op.rs2, i);
-				f.op(f64_promote_f32);
+				pushDouble(op.rs1, i);
+				pushDouble(op.rs2, i);
 				f.op(f64_mul);
 				if (i != 0)
 					f.op(f64_add);
 			}
-			f.op(f32_demote_f64);
-			popf(op.rd);
+			popDouble(op.rd);
 			break;
 		case shop_ftrv:
 			ftrv(op);
@@ -949,33 +961,210 @@ private:
 		}
 	}
 
+	// Results of the FPU, see fpu.h: they are computed in double precision, and made
+	// singles. C++ is only called for the rare ones that take more than that.
+
+	void pushDouble(const shil_param& param, int index = 0)
+	{
+		pushf(param, index);
+		f.op(f64_promote_f32);
+	}
+
+	void pushVector(const void *p)
+	{
+		f.i32(0);
+		f.memory(v128_load, addressOf(p));
+	}
+
+	u32 vector(int index)
+	{
+		if (vectors[index] == NoLocal)
+			vectors[index] = f.addLocal(V128);
+		return vectors[index];
+	}
+
+	// Rounds the two doubles on the stack. A result that is too large, or too small, isn't what it should be.
+	void toSingles()
+	{
+		pushVector(fpuMode.keptBits);
+		f.op(v128_and);
+		f.op(f32x4_demote_f64x2_zero);
+	}
+
+	// On the stack: the result, twice. pushRare calls the C++ function that computes it
+	// if it's a rare one, or if the vector that pushLost leaves isn't null.
+	template<typename PushLost, typename PushRare>
+	void popResult(const shil_param& rd, PushLost pushLost, PushRare pushRare)
+	{
+		const u32 singles = vector(0);
+		if (single == NoLocal)
+			single = f.addLocal(F32);
+		toSingles();
+		f.tee(singles);
+		f.lane(f32x4_extract_lane, 0);
+		f.set(single);
+		f.get(singles);
+		f.op(f32x4_abs);
+		pushVector(&rareStart);
+		f.op(i32x4_add);
+		pushVector(&rareLast);
+		f.op(i32x4_le_u);
+		pushLost();
+		f.op(i32x4_bitmask);
+		f.if_(Void, Hint::Unlikely);
+		pushRare();
+		f.set(single);
+		f.end();
+		f.get(single);
+		popf(rd);
+	}
+
+	// Same with a result that can be rounded again
+	void popDouble(const shil_param& rd)
+	{
+		if (exact == NoLocal)
+			exact = f.addLocal(F64);
+		f.tee(exact);
+		f.op(f64x2_splat);
+		popResult(rd, []() {}, [&]() {
+			f.get(exact);
+			callToSingle();
+		});
+	}
+	void callToSingle() {
+		f.call(module.import(toSingle, { F64 }, { F32 }));
+	}
+
+	// Adds the two doubles on the stack to each other: leaves the sum, twice
+	void addPair()
+	{
+		const u32 pair = vector(1);
+		const u32 swapped = vector(2);
+		const u32 sum = vector(3);
+		f.tee(pair);
+		f.get(pair);
+		f.get(pair);
+		f.halves(1, 0);
+		f.tee(swapped);
+		f.op(f64x2_add);
+		f.tee(sum);
+	}
+	// Is the sum less either of them not the other one? Then it isn't exact.
+	void pushInexact()
+	{
+		f.get(vector(3));
+		f.get(vector(1));
+		f.op(f64x2_sub);
+		f.get(vector(2));
+		f.op(f64x2_ne);
+	}
+
+	void add(const shil_opcode& op)
+	{
+		auto pushSecond = [&]() {
+			pushf(op.rs2);
+			if (op.op == shop_fsub)
+				f.op(f32_neg);
+		};
+		pushf(op.rs1);
+		f.op(f32x4_splat);
+		pushSecond();
+		f.lane(f32x4_replace_lane, 1);
+		f.op(f64x2_promote_low_f32x4);
+		addPair();
+		popResult(op.rd, [&]() {
+			pushInexact();
+			f.op(v128_or);
+		}, [&]() {
+			pushf(op.rs1);
+			pushSecond();
+			f.call(module.import(fpuAdd, { F32, F32 }, { F32 }));
+		});
+	}
+
+	// rs1 + rs2 * rs3
+	void multiplyAdd(const shil_opcode& op)
+	{
+		pushDouble(op.rs2);
+		pushDouble(op.rs3);
+		f.op(f64_mul);
+		f.op(f64x2_splat);
+		pushDouble(op.rs1);
+		f.lane(f64x2_replace_lane, 1);
+		addPair();
+		popResult(op.rd, [&]() {
+			// Bits are often lost, and only matter next to a limit
+			pushInexact();
+			f.get(vector(3));
+			pushVector(&extraBits);
+			f.op(v128_and);
+			pushVector(fpuMode.limitBits);
+			f.op(i64x2_eq);
+			f.op(v128_and);
+			f.op(v128_or);
+		}, [&]() {
+			pushf(op.rs1);
+			pushf(op.rs2);
+			pushf(op.rs3);
+			f.call(module.import(fpuMultiplyAdd, { F32, F32, F32 }, { F32 }));
+		});
+	}
+
 	void ftrv(const shil_opcode& op)
 	{
-		// All four are read before any is written
-		std::array<u32, 4> v;
+		// The matrix is in the context, see registersOf()
+		const u32 matrix = contextAddress(op.rs2._reg);
+		const u32 singles = vector(0);
 		for (int i = 0; i < 4; i++)
 		{
-			if (doubles[i] == NoLocal)
-				doubles[i] = f.addLocal(F64);
-			v[i] = doubles[i];
-			pushf(op.rs1, i);
-			f.op(f64_promote_f32);
-			f.set(v[i]);
+			pushDouble(op.rs1, i);
+			f.op(f64x2_splat);
+			f.set(vector(4 + i));
 		}
-		for (int row = 0; row < 4; row++)
+		for (int half = 0; half < 2; half++)
 		{
 			for (int i = 0; i < 4; i++)
 			{
-				f.get(v[i]);
-				pushf(op.rs2, i * 4 + row);
-				f.op(f64_promote_f32);
-				f.op(f64_mul);
+				f.get(vector(4 + i));
+				f.i32(0);
+				f.memory(v128_load64_zero, matrix + (i * 2 + half) * 8);
+				f.op(f64x2_promote_low_f32x4);
+				f.op(f64x2_mul);
 				if (i != 0)
-					f.op(f64_add);
+					f.op(f64x2_add);
 			}
-			f.op(f32_demote_f64);
-			popf(op.rd, row);
+			f.tee(vector(1 + half));
+			toSingles();
 		}
+		f.halves(0, 2);
+		f.tee(singles);
+		f.op(f32x4_abs);
+		f.tee(vector(3));
+		pushVector(&minusOne);
+		f.op(i32x4_add);
+		pushVector(&rareSmall);
+		f.op(i32x4_le_u);
+		f.get(vector(3));
+		pushVector(&infinity);
+		f.op(i32x4_ge_u);
+		f.op(v128_or);
+		f.op(i32x4_bitmask);
+		f.if_(Void, Hint::Unlikely);
+		for (int i = 0; i < 4; i++)
+		{
+			f.get(vector(1 + i / 2));
+			f.lane(f64x2_extract_lane, i % 2);
+			callToSingle();
+			popf(op.rd, i);
+		}
+		f.else_();
+		for (int i = 0; i < 4; i++)
+		{
+			f.get(singles);
+			f.lane(f32x4_extract_lane, i);
+			popf(op.rd, i);
+		}
+		f.end();
 	}
 
 	void divide(const shil_opcode& op, u32 function)
@@ -1390,7 +1579,9 @@ private:
 	u32 temp;
 	u32 wide = NoLocal;
 	u32 check = NoLocal;
-	std::array<u32, 4> doubles { NoLocal, NoLocal, NoLocal, NoLocal };
+	u32 exact = NoLocal;
+	u32 single = NoLocal;
+	std::array<u32, 8> vectors { NoLocal, NoLocal, NoLocal, NoLocal, NoLocal, NoLocal, NoLocal, NoLocal };
 	std::array<u32, 4> stepLocals { NoLocal, NoLocal, NoLocal, NoLocal };
 };
 
