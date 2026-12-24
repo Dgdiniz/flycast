@@ -345,6 +345,11 @@ void Sh4Recompiler::Reset(bool hard)
 void Sh4Recompiler::Init()
 {
 	INFO_LOG(DYNAREC, "Sh4Recompiler::Init");
+#ifdef __EMSCRIPTEN__
+	// The core is an archive there: this is what gets the recompiler linked
+	extern Sh4Dynarec *getWasmDynarec();
+	sh4Dynarec = getWasmDynarec();
+#endif
 	super::Init();
 	bm_Init();
 	

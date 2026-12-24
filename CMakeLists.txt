@@ -968,7 +968,11 @@ if(NOT LIBRETRO)
 			core/deps/implot/implot_items.cpp)
 	endif()
 endif()
-target_sources(${PROJECT_NAME} PRIVATE core/deps/xbrz/xbrz.cpp)
+if(NOT EMSCRIPTEN)
+	# The texture upscaler is only offered where OpenMP is, which a page has not, and it is
+	# under version 3 of the GPL, while part of core/rec-wasm is under version 2
+	target_sources(${PROJECT_NAME} PRIVATE core/deps/xbrz/xbrz.cpp)
+endif()
 target_sources(${PROJECT_NAME} PRIVATE core/deps/md5/md5.cpp)
 
 if(USE_DISCORD AND NOT LIBRETRO)
@@ -1063,7 +1067,15 @@ else()
 		add_subdirectory(shell/switch)
 	endif()
 	if(EMSCRIPTEN)
-		target_sources(${PROJECT_NAME} PRIVATE shell/emscripten/web_vmem.cpp)
+		target_sources(${PROJECT_NAME} PRIVATE
+			core/rec-wasm/compiler.cpp
+			core/rec-wasm/rec_wasm.cpp
+			core/rec-wasm/rec_wasm.h
+			core/rec-wasm/region.cpp
+			core/rec-wasm/shil_exec.cpp
+			core/rec-wasm/wasm_code.cpp
+			core/rec-wasm/wasm_code.h
+			shell/emscripten/web_vmem.cpp)
 	endif()
 endif()
 

@@ -15,7 +15,9 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 */
 #include "TexCache.h"
+#ifndef __EMSCRIPTEN__
 #include "xbrz/xbrz.h"
+#endif
 #include "hw/pvr/pvr_mem.h"
 #include "hw/mem/addrspace.h"
 
@@ -152,6 +154,12 @@ void parallelize(Func func, int start, int end)
 }
 #endif
 
+#ifdef __EMSCRIPTEN__
+void UpscalexBRZ(int factor, u32* source, u32* dest, int width, int height, bool has_alpha)
+{
+	die("a page's build has no texture upscaling");
+}
+#else
 static struct xbrz::ScalerCfg xbrz_cfg;
 
 void UpscalexBRZ(int factor, u32* source, u32* dest, int width, int height, bool has_alpha)
@@ -165,6 +173,7 @@ void UpscalexBRZ(int factor, u32* source, u32* dest, int width, int height, bool
 	xbrz::scale(factor, source, dest, width, height, has_alpha ? xbrz::ColorFormat::ARGB : xbrz::ColorFormat::RGB, xbrz_cfg);
 #endif
 }
+#endif
 
 extern const u32 VQMipPoint[11] =
 {

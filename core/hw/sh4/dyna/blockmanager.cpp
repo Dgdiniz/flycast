@@ -327,7 +327,14 @@ void bm_UnlockPage(u32 addr, u32 size)
 void bm_ResetCache()
 {
 	sh4Dynarec->reset();
+#ifdef __EMSCRIPTEN__
+	// The table is ordinary memory there: filling its 64 MB takes much longer than
+	// setting the entries that were used.
+	for (const auto& it : blkmap)
+		FPCA(it.second->addr) = ngen_FailedToFindBlock;
+#else
 	addrspace::bm_reset();
+#endif
 
 	for (const auto& it : blkmap)
 	{

@@ -731,7 +731,7 @@ u32,f1,(f32 f1),
 	}
 	return res;
 )
-#elif HOST_CPU == CPU_ARM || HOST_CPU == CPU_ARM64
+#elif HOST_CPU == CPU_ARM || HOST_CPU == CPU_ARM64 || HOST_CPU == CPU_WASM32
 shil_canonical
 (
 u32,f1,(f32 f1),
