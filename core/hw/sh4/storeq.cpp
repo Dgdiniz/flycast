@@ -18,6 +18,7 @@
 #include "sh4_mem.h"
 #include "modules/mmu.h"
 #include "hw/pvr/pvr_mem.h"
+#include "oslib/virtmem.h"
 
 static u32 CCN_QACR_TR[2];
 
@@ -61,9 +62,10 @@ static void DYNACALL sqWrite_nommu_area_3(u32 dest, Sh4Context *ctx)
 
 static void DYNACALL sqWrite_nommu_area_3_nonvmem(u32 dest, Sh4Context *ctx)
 {
-	u8* pmem = &mem_b[0];
+	SQBuffer *pmem = (SQBuffer *)&mem_b[dest & (RAM_MASK - 0x1F)];
 
-	memcpy((SQBuffer *)&pmem[dest & (RAM_MASK - 0x1F)], &ctx->sq_buffer[(dest >> 5) & 1], sizeof(SQBuffer));
+	virtmem::beforeWrite(pmem);
+	memcpy(pmem, &ctx->sq_buffer[(dest >> 5) & 1], sizeof(SQBuffer));
 }
 
 static void DYNACALL sqWriteTA(u32 dest, Sh4Context *ctx)

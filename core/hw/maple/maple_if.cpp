@@ -6,6 +6,7 @@
 #include "hw/sh4/sh4_mem.h"
 #include "hw/sh4/sh4_sched.h"
 #include "network/ggpo.h"
+#include "oslib/virtmem.h"
 #include "hw/naomi/card_reader.h"
 
 #include <memory>
@@ -325,6 +326,7 @@ static int maple_schd(int tag, int cycles, int jitter, void *arg)
 			}
 			size_t size = pair.second.size() * sizeof(u32);
 			u32 *p = (u32 *)GetMemPtr(pair.first, size);
+			virtmem::beforeWrite(p, size);
 			memcpy(p, pair.second.data(), size);
 		}
 		SB_MDST = 0;

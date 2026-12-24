@@ -17,6 +17,7 @@
 #define CPU_ARM      0x20000002
 #define CPU_ARM64    0x20000003
 #define CPU_X64      0x20000004
+#define CPU_WASM32   0x20000005
 
 //FEAT_SHREC, FEAT_AREC, FEAT_DSPREC
 #define DYNAREC_NONE	0x40000001
@@ -32,6 +33,8 @@
 	#define HOST_CPU CPU_ARM
 #elif defined(__aarch64__) || defined(_M_ARM64)
 	#define HOST_CPU CPU_ARM64
+#elif defined(__wasm32__)
+	#define HOST_CPU CPU_WASM32
 #else
 	#error Unsupported architecture
 #endif
@@ -61,6 +64,11 @@
 
 #ifdef __SWITCH__
 #define FEAT_NO_RWX_PAGES
+#endif
+
+// A web page gives the core no threads and no sockets: what needs either one is left out
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+#define FEAT_NO_THREADS
 #endif
 
 //defaults

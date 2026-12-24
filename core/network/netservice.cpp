@@ -25,6 +25,20 @@
 namespace net::modbba
 {
 
+#ifdef FEAT_NO_THREADS
+// A telephone line with nobody at the other end: the game dials, and gives up on its own
+class NoService : public Service
+{
+public:
+	bool start() override { return false; }
+	void stop() override {}
+	void writeModem(u8 b) override {}
+	int readModem() override { return -1; }
+	int modemAvailable() override { return 0; }
+	void receiveEthFrame(const u8 *frame, u32 size) override {}
+};
+#endif
+
 static Service *service;
 static bool usingDCNet;
 
@@ -33,10 +47,14 @@ bool start()
 	if (service == nullptr || usingDCNet != config::UseDCNet)
 	{
 		delete service;
+#ifdef FEAT_NO_THREADS
+		service = new NoService();
+#else
 		if (config::UseDCNet)
 			service = new DCNetService();
 		else
 			service = new PicoTcpService();
+#endif
 		usingDCNet = config::UseDCNet;
 	}
 	return service->start();

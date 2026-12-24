@@ -3007,7 +3007,9 @@ static bool glsm_state_ctx_init(glsm_ctx_params_t *params)
    if (!params || !params->environ_cb)
       return false;
 
-#ifdef HAVE_OPENGLES
+#if defined(HAVE_OPENGLES3)
+   hw_render.context_type       = RETRO_HW_CONTEXT_OPENGLES3;
+#elif defined(HAVE_OPENGLES)
    hw_render.context_type       = RETRO_HW_CONTEXT_OPENGLES2;
 #else
    hw_render.context_type       = RETRO_HW_CONTEXT_OPENGL;

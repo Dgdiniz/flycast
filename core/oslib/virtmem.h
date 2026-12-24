@@ -1,7 +1,8 @@
 #pragma once
 #include "types.h"
+#include "stdclass.h"
 
-#if defined(_WIN32) || defined(__APPLE__) || defined(__SWITCH2__)
+#if defined(_WIN32) || defined(__APPLE__) || defined(__SWITCH2__) || defined(__EMSCRIPTEN__)
 #define DECLARE_CODE_CACHE(Name, Size) static u8 *Name;
 #elif defined(__ANDROID__)
 #define DECLARE_CODE_CACHE(Name, Size) alignas(4096) static u8 Name[Size];
@@ -62,5 +63,32 @@ static inline uintptr_t untag(const void *p)
 bool region_lock(void *start, std::size_t len);
 bool region_unlock(void *start, std::size_t len);
 bool region_set_exec(void *start, std::size_t len);
+
+// To be called before writing to memory that region_lock() may have locked, that is the
+// SH4's RAM and the video memory. A write to a locked page faults, and the fault handler
+// does the rest, except in a web page, where no memory can be protected: there it is this
+// call that finds the page locked and does the same.
+#ifdef __EMSCRIPTEN__
+extern u8 lockedPages[(1ull << 32) / PAGE_SIZE];
+void lockedWrite(void *p);
+
+static inline void beforeWrite(void *p, std::size_t len)
+{
+	for (uintptr_t page = (uintptr_t)p / PAGE_SIZE; page <= ((uintptr_t)p + len - 1) / PAGE_SIZE; page++)
+		if (__builtin_expect(lockedPages[page], 0))
+			lockedWrite((void *)(page * PAGE_SIZE));
+}
+// Same for a value that doesn't cross pages
+template<typename T>
+static inline void beforeWrite(T *p)
+{
+	if (__builtin_expect(lockedPages[(uintptr_t)p / PAGE_SIZE], 0))
+		lockedWrite((void *)p);
+}
+#else
+static inline void beforeWrite(void *p, std::size_t len) {}
+template<typename T>
+static inline void beforeWrite(T *p) {}
+#endif
 
 } // namespace vmem

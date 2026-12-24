@@ -12,6 +12,7 @@
 #include "hw/mem/addrspace.h"
 #include "hw/sh4/modules/mmu.h"
 #include "cfg/option.h"
+#include "oslib/virtmem.h"
 
 #ifdef STRICT_MODE
 #include "sh4_cache.h"
@@ -209,6 +210,7 @@ void WriteMemBlock_nommu_dma(u32 dst, u32 src, u32 size)
 
 	if (dst_ismem && src_ismem)
 	{
+		virtmem::beforeWrite(dst_ptr, size);
 		memcpy(dst_ptr, src_ptr, size);
 	}
 	else if (src_ismem)
@@ -231,6 +233,7 @@ void WriteMemBlock_nommu_ptr(u32 dst, const u32 *src, u32 size)
 
 	if (dst_ismem)
 	{
+		virtmem::beforeWrite(dst_ptr, size);
 		memcpy(dst_ptr, src, size);
 	}
 	else
@@ -263,6 +266,7 @@ void WriteMemBlock_nommu_sq(u32 dst, const SQBuffer *src)
 	SQBuffer *pdst = (SQBuffer *)GetMemPtr(dst, sizeof(SQBuffer));
 	if (pdst != nullptr)
 	{
+		virtmem::beforeWrite(pdst);
 		*pdst = *src;
 	}
 	else

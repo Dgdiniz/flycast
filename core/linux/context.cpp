@@ -130,6 +130,8 @@ static void context_segfault(host_context_t* hostctx, void* segfault_ctx)
     #else
         #error "Unsupported OS"
 	#endif
+#elif HOST_CPU == CPU_WASM32
+	// nothing faults in a page's memory, so there is no context to read or write
 #else
 	#error Unsupported HOST_CPU
 #endif

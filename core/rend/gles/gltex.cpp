@@ -1,6 +1,7 @@
 #include "glcache.h"
 #include "gles.h"
 #include "hw/pvr/pvr_mem.h"
+#include "oslib/virtmem.h"
 
 #include <memory>
 
@@ -240,6 +241,7 @@ void ReadRTTBuffer()
 		u32 linestride = gl.rendContext->fb_W_LINESTRIDE * 8;
 		if (linestride == 0)
 			linestride = w * 2;
+		virtmem::beforeWrite(dst, linestride * h);
 
 		GLint color_fmt, color_type;
 		glGetIntegerv(GL_IMPLEMENTATION_COLOR_READ_FORMAT, &color_fmt);

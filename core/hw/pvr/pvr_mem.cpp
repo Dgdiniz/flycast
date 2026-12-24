@@ -10,6 +10,7 @@
 #include "hw/holly/sb.h"
 #include "hw/holly/holly_intc.h"
 #include "serialize.h"
+#include "oslib/virtmem.h"
 
 static u32 pvr_map32(u32 offset32);
 
@@ -100,6 +101,8 @@ static void YUV_ConvertMacroBlock(const u8 *datap)
 	//do shit
 	TA_YUV_TEX_CNT++;
 
+	for (int y = 0; y < 16; y++)
+		virtmem::beforeWrite(&vram[YUV_dest + y * YUV_x_size * 2], 32);
 	YUV_Block384(datap, &vram[YUV_dest]);
 
 	YUV_dest+=32;
@@ -230,7 +233,9 @@ void DYNACALL pvr_write32p(u32 addr, T data)
 	if (vaddr >= fb_watch_addr_start && vaddr < fb_watch_addr_end)
 		fb_dirty = true;
 
-	*(T *)&vram[pvr_map32(addr)] = data;
+	T *dst = (T *)&vram[pvr_map32(addr)];
+	virtmem::beforeWrite(dst);
+	*dst = data;
 }
 template void pvr_write32p<u8, false>(u32 addr, u8 data);
 template void pvr_write32p<u8, true>(u32 addr, u8 data);
@@ -271,6 +276,7 @@ void DYNACALL TAWriteSQ(u32 address, const SQBuffer *sqb)
 		{
 			// 64b path
 			SQBuffer *dest = (SQBuffer *)&vram[address_w & VRAM_MASK];
+			virtmem::beforeWrite(dest);
 			*dest = *sq;
 		}
 		else
@@ -326,7 +332,11 @@ void DYNACALL pvr_write_area4(u32 addr, T data)
 	if (access32)
 		pvr_write32p(addr, data);
 	else
-		*(T*)&vram[addr & VRAM_MASK] = data;
+	{
+		T *dst = (T *)&vram[addr & VRAM_MASK];
+		virtmem::beforeWrite(dst);
+		*dst = data;
+	}
 }
 template void pvr_write_area4<u8, false>(u32 addr, u8 data);
 template void pvr_write_area4<u16, false>(u32 addr, u16 data);

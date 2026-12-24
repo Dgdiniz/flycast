@@ -15,6 +15,7 @@
 #include "hw/holly/holly_intc.h"
 #include "reios.h"
 #include "imgread/common.h"
+#include "oslib/virtmem.h"
 #include "hw/sh4/modules/mmu.h"
 
 #include <algorithm>
@@ -174,6 +175,7 @@ static void GDROM_HLE_ReadTOC()
 		u32* pDst = (u32*)GetMemPtr(dest, sizeof(toc));
 		if (pDst != NULL)
 		{
+			virtmem::beforeWrite(pDst, sizeof(toc));
 			memcpy(pDst, toc, sizeof(toc));
 			return;
 		}
@@ -191,6 +193,7 @@ static void readSectors(u32 addr, u32 sector, u32 count, bool virtualAddr)
 
 		if (pDst != NULL)
 		{
+			virtmem::beforeWrite(pDst, count * 2048);
 			libGDR_ReadSector(pDst, sector, count, 2048);
 			return;
 		}
@@ -292,7 +295,10 @@ static void GDCC_HLE_GETSCD()
 	verify(scd[3] == size);
 
 	if (!mmu_enabled() && GetMemPtr(dest, size) != NULL)
+	{
+		virtmem::beforeWrite(GetMemPtr(dest, size), size);
 		memcpy(GetMemPtr(dest, size), scd, size);
+	}
 	else
 	{
 		for (u32 i = 0; i < size; i++)

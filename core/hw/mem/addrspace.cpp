@@ -171,7 +171,9 @@ void DYNACALL writet(u32 addr, T data)
 		addr <<= (iirf & HANDLER_MAX);
 		addr >>= (iirf & HANDLER_MAX);
 
-		*(T *)&((u8 *)ptr)[addr] = data;
+		T *dst = (T *)&((u8 *)ptr)[addr];
+		virtmem::beforeWrite(dst);
+		*dst = data;
 	}
 	else
 	{

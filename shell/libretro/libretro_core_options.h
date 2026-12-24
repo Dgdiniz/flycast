@@ -236,6 +236,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "0"
    },
+#ifndef FEAT_NO_THREADS
    {
       CORE_OPTION_NAME "_emulate_bba",
       "Broadband Adapter Emulation",
@@ -278,6 +279,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled",
    },
+#endif
 
    {
       CORE_OPTION_NAME "_internal_resolution",
@@ -630,6 +632,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled",
    },
+#ifndef FEAT_NO_THREADS
    {
       CORE_OPTION_NAME "_threaded_rendering",
       "Threaded Rendering",
@@ -677,6 +680,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "disabled",
 #endif
    },
+#endif
    {
       CORE_OPTION_NAME "_frame_skipping",
       "Frame Skipping",
@@ -809,6 +813,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "200",
    },
+#ifndef FEAT_NO_THREADS
    {
       CORE_OPTION_NAME "_custom_textures",
       "Load Custom Textures",
@@ -837,6 +842,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "disabled",
    },
+#endif
    {
       CORE_OPTION_NAME "_dump_textures",
       "Dump Textures",
@@ -931,6 +937,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "disabled",
    },
+#ifndef FEAT_NO_THREADS
    {
 	  CORE_OPTION_NAME "_network_output",
       "Broadcast Digital Outputs",
@@ -945,6 +952,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "disabled",
    },
+#endif
    {
       CORE_OPTION_NAME "_show_lightgun_settings",
       "Show Light Gun Settings",

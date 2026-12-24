@@ -148,6 +148,10 @@ if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
 		OUTPUT_VARIABLE GIT_HASH
 		OUTPUT_STRIP_TRAILING_WHITESPACE
 	)
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/GIT-COMMIT")
+	# A packed source has no repository to ask: whoever packs it names its commit in this file
+	file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/GIT-COMMIT" GIT_VERSION LIMIT_COUNT 1)
+	string(SUBSTRING "${GIT_VERSION}" 0 9 GIT_HASH)
 else()
 	set(GIT_VERSION "v0.0.0-0-g000000000")
 	set(GIT_HASH "000000000")
@@ -213,6 +217,19 @@ if(NINTENDO_SWITCH)
 		SA_NOCLDWAIT=0
 		IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 
+elseif(LIBRETRO AND EMSCRIPTEN)
+	# A page links the core and the program that runs it into one module, so the
+	# core is an archive (flycast_libretro_web, at the end of this file, joins it
+	# to the libraries it needs). A page draws with WebGL 2, which is OpenGL ES 3.0:
+	# without HAVE_OIT, since per-pixel sorting needs 3.1.
+	add_library(${PROJECT_NAME} STATIC core/emulator.cpp)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE LIBRETRO GLES GLES3 HAVE_OPENGLES HAVE_OPENGLES3)
+	# no UPnP, and no threads for asio: a page opens no sockets of its own
+	target_compile_definitions(${PROJECT_NAME} PRIVATE
+		FEAT_NO_MINIUPNPC
+		ASIO_DISABLE_THREADS
+		ASIO_DISABLE_LOCAL_SOCKETS
+		ASIO_DISABLE_SERIAL_PORT)
 elseif(LIBRETRO)
 	add_library(${PROJECT_NAME} SHARED core/emulator.cpp)
 	if(APPLE)
@@ -755,7 +772,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE nowide::nowide)
 if(NOT MINIUPNP_FOUND)
 	if(NINTENDO_SWITCH)
 		target_compile_definitions(${PROJECT_NAME} PRIVATE FEAT_NO_MINIUPNPC)
-	else()
+	elseif(NOT EMSCRIPTEN)
 		option(UPNPC_BUILD_SHARED "Build shared library" OFF)
 		option(UPNPC_BUILD_TESTS "Build test executables" OFF)
 		option(UPNPC_BUILD_SAMPLE "Build sample executables" OFF)
@@ -1044,6 +1061,9 @@ else()
 			core/linux/unwind_info.cpp)
 	if(NINTENDO_SWITCH)
 		add_subdirectory(shell/switch)
+	endif()
+	if(EMSCRIPTEN)
+		target_sources(${PROJECT_NAME} PRIVATE shell/emscripten/web_vmem.cpp)
 	endif()
 endif()
 
@@ -1551,6 +1571,14 @@ if(NINTENDO_SWITCH AND NOT NINTENDO_SWITCH2)
 		nx_generate_nacp(flycast.nacp NAME "Flycast" AUTHOR "flyinghead, M4xw" VERSION "${GIT_VERSION}")
 		nx_create_nro(flycast NACP flycast.nacp ICON "${CMAKE_SOURCE_DIR}/shell/switch/flycast.jpeg")
 	endif()
+endif()
+
+if(EMSCRIPTEN AND LIBRETRO)
+	add_library(flycast_libretro_web STATIC)
+	foreach(part ${PROJECT_NAME} chdr-static elf flycast-resources libzstd_static lzma nowide tinygettext xxhash zip zlibstatic)
+		target_sources(flycast_libretro_web PRIVATE $<TARGET_OBJECTS:${part}>)
+	endforeach()
+	set_target_properties(flycast_libretro_web PROPERTIES LINKER_LANGUAGE CXX)
 endif()
 
 if(IOS)

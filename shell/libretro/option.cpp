@@ -63,8 +63,13 @@ Option<bool> ModifierVolumes(CORE_OPTION_NAME "_volume_modifier_enable", true);
 IntOption TextureUpscale(CORE_OPTION_NAME "_texupscale", 1);
 IntOption MaxFilteredTextureSize(CORE_OPTION_NAME "_texupscale_max_filtered_texture_size", 256);
 Option<float> ExtraDepthScale("", 1.f);
+#ifndef FEAT_NO_THREADS
 Option<bool> CustomTextures(CORE_OPTION_NAME "_custom_textures");
 Option<bool> PreloadCustomTextures(CORE_OPTION_NAME "_preload_custom_textures");
+#else
+Option<bool> CustomTextures("");
+Option<bool> PreloadCustomTextures("");
+#endif
 Option<bool> DumpTextures(CORE_OPTION_NAME "_dump_textures");
 Option<bool> DumpUniqueTextures(CORE_OPTION_NAME "_dump_unique_textures");
 Option<bool> DumpReplacedTextures(CORE_OPTION_NAME "_dump_replaced_textures");
@@ -83,13 +88,22 @@ std::array<Option<int>, 4> CrosshairColor {
 };
 Option<int> SkipFrame(CORE_OPTION_NAME "_frame_skipping");
 Option<int> MaxThreads("", 3);
+#ifndef FEAT_NO_THREADS
 Option<int> AutoSkipFrame(CORE_OPTION_NAME "_auto_skip_frame", 0);
+#else
+Option<int> AutoSkipFrame("", 0);
+#endif
 Option<int> RenderResolution("", 480);
 Option<bool> IntegerScale("");
 Option<bool> LinearInterpolation("", true);
 Option<bool> VSync("", true);
+#ifndef FEAT_NO_THREADS
 Option<bool> ThreadedRendering(CORE_OPTION_NAME "_threaded_rendering", true);
 Option<bool> VblankPacing(CORE_OPTION_NAME "_vblank_pacing");
+#else
+Option<bool> ThreadedRendering("", false);
+Option<bool> VblankPacing("", true);	// the page paces the core by its frame rate
+#endif
 Option<int> AnisotropicFiltering(CORE_OPTION_NAME "_anisotropic_filtering");
 Option<int> TextureFiltering(CORE_OPTION_NAME "_texture_filtering");
 Option<bool> PowerVR2Filter(CORE_OPTION_NAME "_pvr2_filtering");
@@ -120,16 +134,29 @@ Option<bool> NaomiSatellite("", false);
 OptionString DNS("", "dns.flyca.st");
 OptionString NetworkServer("", "");
 Option<int> LocalPort("", 0);
+#ifndef FEAT_NO_THREADS
 Option<bool> EmulateBBA(CORE_OPTION_NAME "_emulate_bba", false);
 Option<bool> EnableUPnP(CORE_OPTION_NAME "_upnp", true);
+#else
+Option<bool> EmulateBBA("", false);
+Option<bool> EnableUPnP("", false);
+#endif
 Option<bool> GGPOEnable("", false);
 Option<int> GGPODelay("", 0);
 Option<bool> NetworkStats("", false);
 Option<int> GGPOAnalogAxes("", 0);
+#ifndef FEAT_NO_THREADS
 Option<bool> NetworkOutput(CORE_OPTION_NAME "_network_output", false);
+#else
+Option<bool> NetworkOutput("", false);
+#endif
 Option<int> MultiboardSlaves("", 0);
 Option<bool> BattleCableEnable("", false);
+#ifndef FEAT_NO_THREADS
 Option<bool> UseDCNet(CORE_OPTION_NAME "_dcnet", false);
+#else
+Option<bool> UseDCNet("", false);
+#endif
 OptionString ISPUsername("", "flycast1");
 
 // Maple

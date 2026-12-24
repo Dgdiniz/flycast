@@ -1184,7 +1184,7 @@ bool OpenGLRenderer::renderFrame(int width, int height)
 		ShaderUniforms.Set(&it.second);
 		resetN2UniformCache(&it.second);
 	}
-#ifndef GLES2
+#if !defined(GLES2) && !defined(__EMSCRIPTEN__)	// WebGL 2 always restarts at the highest index and has nothing to enable
 	if (gl.prim_restart_fixed_supported)
 		glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
 #ifndef GLES

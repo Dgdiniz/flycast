@@ -23,6 +23,7 @@
 #include "modules/mmu.h"
 #include "hw/sh4/sh4_if.h"
 #include "serialize.h"
+#include "oslib/virtmem.h"
 #include "sh4_cycles.h"
 
 static bool cachedArea(u32 area)
@@ -508,7 +509,10 @@ private:
 		u32 line_addr = (line.address << 10) | ((index & 0x1F) << 5);
 		u8* memPtr = GetMemPtr(line_addr, sizeof(line.data));
 		if (memPtr != nullptr)
+		{
+			virtmem::beforeWrite(memPtr, sizeof(line.data));
 			memcpy(memPtr, line.data, sizeof(line.data));
+		}
 		else
 		{
 			u32 *p = (u32 *)line.data;
