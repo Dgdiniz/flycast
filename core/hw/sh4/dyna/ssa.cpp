@@ -246,14 +246,16 @@ bool SSAOptimizer::ExecuteConstOp(shil_opcode* op)
 			{
 				u64 res =  op->op == shop_div32u ? shil_opcl_div32u::f1::impl(rs1, rs2, rs3) : shil_opcl_div32s::f1::impl(rs1, rs2, rs3);
 				rd = (u32)res;
-				constprop_values[RegValue(op->rd, 1)] = res >> 32;
+				const u32 remainder = (u32)(res >> 32);
+				constprop_values[RegValue(op->rd2)] = remainder;
 
-				shil_param op2_rd =  shil_param((Sh4RegType)(op->rd._reg + 1));
-				op2_rd.version[0] = op->rd.version[1];
-				InsertMov32Op(op2_rd, shil_param(res >> 32));
+				shil_param op2_rd = shil_param(op->rd2._reg);
+				op2_rd.version[0] = op->rd2.version[0];
+				InsertMov32Op(op2_rd, shil_param(remainder));
 
 				// the previous insert might have invalidated our reference
 				op = &block->oplist[opnum - 1];
+				op->rd2 = shil_param();
 			}
 			break;
 		case shop_div32p2:
