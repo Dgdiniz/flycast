@@ -1262,7 +1262,10 @@ static void update_variables(bool first_startup)
 void retro_run()
 {
 	bool updated = false;
-	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+	// What is in the controllers' slots, the memory cards above all, is read
+	// from the options only here and once a frontend has set all four ports:
+	// one that sets fewer, and no option, would start a game with no card.
+	if ((environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) || first_run)
 		update_variables(false);
 
 	if (devices_need_refresh)
