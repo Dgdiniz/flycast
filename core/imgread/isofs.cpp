@@ -17,17 +17,30 @@
     along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "isofs.h"
-#include "iso9660.h"
 
 #include <cstring>
 
-static u32 decode_iso733(iso733_t v)
+// The file system of a disc is ISO 9660, which ECMA-119 describes. What is
+// read of it here is read by its place in the sector, as the standard has it.
+
+// A number of 32 bits, held twice: in little endian, then in big endian,
+// which is the one read (7.3.3).
+static u32 readBothEndian(const u8 *p)
 {
-	return ((v >> 56) & 0x000000FF)
-			| ((v >> 40) & 0x0000FF00)
-			| ((v >> 24) & 0x00FF0000)
-			| ((v >> 8) & 0xFF000000);
+	return ((u32)p[4] << 24) | (p[5] << 16) | (p[6] << 8) | p[7];
 }
+
+// A directory record: what a directory holds of each of its files (9.1).
+struct DirectoryRecord
+{
+	const u8 *data;
+
+	u32 length() const { return data[0]; }
+	u32 extent() const { return readBothEndian(data + 2); }
+	u32 size() const { return readBothEndian(data + 10); }
+	bool isDirectory() const { return (data[25] & 2) != 0; }
+	std::string name() const { return std::string((const char *)data + 33, data[32]); }
+};
 
 IsoFs::IsoFs(Disc *disc) : disc(disc)
 {
@@ -38,14 +51,16 @@ IsoFs::Directory *IsoFs::getRoot()
 {
 	u8 temp[2048];
 	disc->ReadSectors(baseFad + 16, 1, temp, 2048);
-	// Primary Volume Descriptor
-	const iso9660_pvd_t *pvd = (const iso9660_pvd_t *)temp;
+	// Primary Volume Descriptor (8.4): its type, its identifier and its version,
+	// and the root directory's record at byte 156.
+	const bool isPrimary = temp[0] == 1 && !memcmp(&temp[1], "CD001", 5) && temp[6] == 1;
 
 	Directory *root = new Directory(this);
-	if (pvd->type == 1 && !memcmp(pvd->id, ISO_STANDARD_ID, strlen(ISO_STANDARD_ID)) && pvd->version == 1)
+	if (isPrimary)
 	{
-		u32 lba = decode_iso733(pvd->root_directory_record.extent);
-		u32 len = decode_iso733(pvd->root_directory_record.size);
+		const DirectoryRecord record { &temp[156] };
+		u32 lba = record.extent();
+		u32 len = record.size();
 
 		len = ((len + 2047) / 2048) * 2048;
 		root->data.resize(len);
@@ -75,24 +90,24 @@ IsoFs::Entry *IsoFs::Directory::nextEntry()
 {
 	if (index >= data.size())
 		return nullptr;
-	const iso9660_dir_t *dir = (const iso9660_dir_t *)&data[index];
-	if (dir->length == 0)
+	DirectoryRecord dir { &data[index] };
+	if (dir.length() == 0)
 	{
 		if ((index & 2047) == 0)
 			return nullptr;
 		index = ((index + 2047) / 2048) * 2048;
 		if (index >= data.size())
 			return nullptr;
-		dir = (const iso9660_dir_t *)&data[index];
-		if (dir->length == 0)
+		dir.data = &data[index];
+		if (dir.length() == 0)
 			return nullptr;
 	}
-	std::string name(dir->filename.str + 1, dir->filename.str[0]);
+	std::string name = dir.name();
 
-	u32 startFad = decode_iso733(dir->extent) + 150;
-	u32 len = decode_iso733(dir->size);
+	u32 startFad = dir.extent() + 150;
+	u32 len = dir.size();
 	Entry *entry;
-	if ((dir->file_flags & ISO_DIRECTORY) == 0)
+	if (!dir.isDirectory())
 	{
 		File *file = new File(fs);
 		entry = file;
@@ -106,7 +121,7 @@ IsoFs::Entry *IsoFs::Directory::nextEntry()
 	entry->startFad = startFad;
 	entry->len = len;
 	entry->name = name;
-	index += dir->length;
+	index += dir.length();
 
 	return entry;
 }
