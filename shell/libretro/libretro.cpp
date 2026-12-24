@@ -2529,26 +2529,61 @@ bool retro_unserialize(const void * data, size_t size)
 	DEBUG_LOG(SAVESTATE, "retro_unserialize");
 	std::lock_guard<std::mutex> lock(mtx_serialization);
 
-	if (!first_run)
+	if (first_run)
+	{
+		// The first frame takes out what is in the controller ports, and puts in
+		// what the frontend and the options ask for a moment later. After a state
+		// is loaded, the game would find its controllers and memory cards gone.
+		update_variables(false);
+		if (devices_need_refresh)
+			refresh_devices(true);
+	}
+	else
+	{
 		try {
 			emu.stop();
 		} catch (const FlycastException& e) {
 			ERROR_LOG(COMMON, "%s", e.what());
 			return false;
 		}
-
-	try {
-		Deserializer deser(data, size);
-		emu.loadstate(deser);
-	    retro_audio_flush_buffer();
-		if (!first_run)
-			emu.start();
-
-		return true;
-	} catch (const Deserializer::Exception& e) {
-		ERROR_LOG(SAVESTATE, "Loading state failed: %s", e.what());
-		return false;
 	}
+
+	bool result = false;
+	std::vector<u8> current;
+	try {
+		// Refuses a state of a version it cannot read before anything is changed
+		Deserializer deser(data, size);
+		if (deser.version() != SerializeBase::Current || size < retro_serialize_size())
+		{
+			// One of another version, or cut short, may turn out to be broken half-way:
+			// the machine is kept as it is
+			Serializer sizer;
+			dc_serialize(sizer);
+			current.resize(sizer.size());
+			Serializer ser(current.data(), current.size());
+			dc_serialize(ser);
+		}
+
+		emu.loadstate(deser);
+		retro_audio_flush_buffer();
+		result = true;
+	} catch (const SerializeBase::Exception& e) {
+		ERROR_LOG(SAVESTATE, "Loading state failed: %s", e.what());
+		try {
+			if (!current.empty())
+			{
+				Deserializer deser(current.data(), current.size());
+				emu.loadstate(deser);
+			}
+		} catch (const SerializeBase::Exception& e) {
+			ERROR_LOG(SAVESTATE, "The game could not be put back as it was: %s", e.what());
+		}
+	}
+	// The game goes on, with the state or without it
+	if (!first_run)
+		emu.start();
+
+	return result;
 }
 
 // Cheats
