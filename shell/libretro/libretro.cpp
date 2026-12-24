@@ -1377,8 +1377,17 @@ void retro_reset()
 
 	emu.unloadGame();
 
+	// The console starts again with the disc in its drive, which the player may
+	// have changed since the game loaded.
+	if (disk_index < disk_paths.size())
+		game_data = disk_paths[disk_index];
+
 	config::ScreenStretching = 100;
-	loadGame();
+	if (!loadGame())
+	{
+		environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+		return;
+	}
 	if (rotate_game)
 		config::Widescreen.override(false);
 	config::Rotate90 = false;
