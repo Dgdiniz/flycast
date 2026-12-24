@@ -31,6 +31,10 @@ typedef std::map<void*, RuntimeBlockInfoPtr> bm_Map;
 
 static bm_Set all_temp_blocks;
 static bm_List del_blocks;
+#ifdef __EMSCRIPTEN__
+// Those that were there at the last bm_Periodical_1s()
+static bm_List old_del_blocks;
+#endif
 
 static u32 pageCount;
 bool *unprotected_pages;
@@ -187,6 +191,9 @@ RuntimeBlockInfoPtr bm_GetBlock(void* dynarec_code)
 static void bm_CleanupDeletedBlocks()
 {
 	del_blocks.clear();
+#ifdef __EMSCRIPTEN__
+	old_del_blocks.clear();
+#endif
 }
 
 // Takes RX pointer and returns a RW pointer
@@ -264,7 +271,15 @@ void bm_DiscardBlock(RuntimeBlockInfo* block)
 
 void bm_Periodical_1s()
 {
+#ifdef __EMSCRIPTEN__
+	// A sleep instruction lets time pass in the middle of its block, and a DMA may
+	// discard the block meanwhile. The C++ that executes blocks there still reads
+	// it, so what was discarded since the last call waits until the next one.
+	old_del_blocks.clear();
+	old_del_blocks.swap(del_blocks);
+#else
 	bm_CleanupDeletedBlocks();
+#endif
 }
 
 void bm_vmem_pagefill(void** ptr, u32 size_bytes)
