@@ -9,6 +9,7 @@
 #include "ta.h"
 #include "hw/holly/sb.h"
 #include "hw/holly/holly_intc.h"
+#include "hw/mem/addrspace.h"
 #include "serialize.h"
 #include "oslib/virtmem.h"
 
@@ -101,9 +102,28 @@ static void YUV_ConvertMacroBlock(const u8 *datap)
 	//do shit
 	TA_YUV_TEX_CNT++;
 
-	for (int y = 0; y < 16; y++)
-		virtmem::beforeWrite(&vram[YUV_dest + y * YUV_x_size * 2], 32);
-	YUV_Block384(datap, &vram[YUV_dest]);
+	const u32 dest = YUV_dest & VRAM_MASK;
+	const u32 stride = YUV_x_size * 2;
+	if (addrspace::virtmemEnabled() || dest + 15 * stride + 32 <= VRAM_SIZE)
+	{
+		for (int y = 0; y < 16; y++)
+			virtmem::beforeWrite(&vram[dest + y * stride], 32);
+		YUV_Block384(datap, &vram[dest]);
+	}
+	else
+	{
+		// It goes on at the start of the video memory, and there is no mirror of it
+		// after the end when the address space isn't mapped
+		static u8 lines[16 * 1024 * 2];
+		YUV_Block384(datap, lines);
+		for (u32 y = 0; y < 16 * stride; y += stride)
+			for (u32 x = y; x < y + 32; x++)
+			{
+				u8 *p = &vram[(dest + x) & VRAM_MASK];
+				virtmem::beforeWrite(p);
+				*p = lines[x];
+			}
+	}
 
 	YUV_dest+=32;
 

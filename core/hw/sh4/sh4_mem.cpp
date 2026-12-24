@@ -202,8 +202,34 @@ void mem_Term()
 	addrspace::term();
 }
 
+// How much of a block copy fits before the end of the memory at this address.
+// Its mirror comes next, but nothing of the kind follows a memory when the address
+// space isn't mapped: the copy must go on from the next address.
+static u32 untilEnd(u32 addr, u32 size)
+{
+	if (addrspace::virtmemEnabled())
+		return size;
+	switch ((addr >> 26) & 7)
+	{
+	case 1:
+		return std::min<u32>(size, VRAM_SIZE - (addr & VRAM_MASK));
+	case 3:
+		return std::min<u32>(size, RAM_SIZE - (addr & RAM_MASK));
+	default:
+		return size;
+	}
+}
+
 void WriteMemBlock_nommu_dma(u32 dst, u32 src, u32 size)
 {
+	const u32 fits = std::min(untilEnd(dst, size), untilEnd(src, size));
+	if (fits < size)
+	{
+		WriteMemBlock_nommu_dma(dst, src, fits);
+		WriteMemBlock_nommu_dma(dst + fits, src + fits, size - fits);
+		return;
+	}
+
 	bool dst_ismem, src_ismem;
 	void* dst_ptr = addrspace::writeConst(dst, dst_ismem, 4);
 	void* src_ptr = addrspace::readConst(src, src_ismem, 4);
@@ -227,6 +253,14 @@ void WriteMemBlock_nommu_dma(u32 dst, u32 src, u32 size)
 
 void WriteMemBlock_nommu_ptr(u32 dst, const u32 *src, u32 size)
 {
+	const u32 fits = untilEnd(dst, size);
+	if (fits < size)
+	{
+		WriteMemBlock_nommu_ptr(dst, src, fits);
+		WriteMemBlock_nommu_ptr(dst + fits, (const u32 *)((const u8 *)src + fits), size - fits);
+		return;
+	}
+
 	bool dst_ismem;
 
 	void* dst_ptr = addrspace::writeConst(dst, dst_ismem, 4);
