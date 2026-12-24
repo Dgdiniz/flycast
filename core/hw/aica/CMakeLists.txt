@@ -10,6 +10,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         dsp_arm32.cpp
         dsp_arm64.cpp
         dsp_interp.cpp
+        dsp_wasm.cpp
         dsp_x64.cpp
         dsp_x86.cpp
         sgc_if.cpp

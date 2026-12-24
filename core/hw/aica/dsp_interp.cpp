@@ -7,7 +7,7 @@
 
 #include "build.h"
 
-#if FEAT_DSPREC != DYNAREC_JIT
+#if FEAT_DSPREC != DYNAREC_JIT || HOST_CPU == CPU_WASM32
 
 #include "dsp.h"
 #include "aica.h"
@@ -19,7 +19,11 @@ namespace aica
 namespace dsp
 {
 
+#if HOST_CPU == CPU_WASM32
+void interpretStep()	// called by dsp_wasm.cpp
+#else
 void runStep()
+#endif
 {
 	if (state.stopped)
 		return;
