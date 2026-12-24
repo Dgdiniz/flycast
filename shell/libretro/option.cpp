@@ -164,11 +164,13 @@ OptionString ISPUsername("", "flycast1");
 Option<int> MouseSensitivity("", 100);
 Option<int> VirtualGamepadVibration("", 20);
 
+// Until the frontend says otherwise a joypad is plugged in every port, as libretro.h has it
+// (retro_set_controller_port_device): one that speaks of two ports has four all the same.
 std::array<Option<MapleDeviceType>, 4> MapleMainDevices {
-	Option<MapleDeviceType>("", MDT_None),
-	Option<MapleDeviceType>("", MDT_None),
-	Option<MapleDeviceType>("", MDT_None),
-	Option<MapleDeviceType>("", MDT_None),
+	Option<MapleDeviceType>("", MDT_SegaController),
+	Option<MapleDeviceType>("", MDT_SegaController),
+	Option<MapleDeviceType>("", MDT_SegaController),
+	Option<MapleDeviceType>("", MDT_SegaController),
 };
 std::array<std::array<Option<MapleDeviceType>, 2>, 4> MapleExpansionDevices {
 	Option<MapleDeviceType>("", MDT_None),
