@@ -99,6 +99,26 @@ bool SSAOptimizer::ExecuteConstOp(shil_opcode* op)
 	{
 		// Only immediate operands -> execute the op at compile time
 
+#if HOST_CPU == CPU_WASM32
+		// The host always rounds to the nearest value, and FPSCR may ask for something else:
+		// the block does these as it runs
+		switch (op->op)
+		{
+		case shop_fadd:
+		case shop_fsub:
+		case shop_fmul:
+		case shop_fdiv:
+		case shop_fmac:
+		case shop_fsqrt:
+		case shop_fsrra:
+		case shop_cvt_i2f_n:
+		case shop_cvt_i2f_z:
+			return false;
+		default:
+			break;
+		}
+#endif
+
 		u32 rs1 = op->rs1.is_imm() ? op->rs1.imm_value() : 0;
 		u32 rs2 = op->rs2.is_imm() ? op->rs2.imm_value() : 0;
 		u32 rs3 = op->rs3.is_imm() ? op->rs3.imm_value() : 0;
