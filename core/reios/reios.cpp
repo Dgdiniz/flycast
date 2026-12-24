@@ -28,6 +28,8 @@
 #include "oslib/resources.h"
 #include "oslib/oslib.h"
 #include "oslib/i18n.h"
+#include "oslib/virtmem.h"
+#include "emulator.h"
 
 #include <map>
 
@@ -380,6 +382,7 @@ static void reios_sys_misc()
 			else {
 				p_sh4rcb->cntx.r[0] = 0;
 				// Reload part of IP.BIN bootstrap
+				virtmem::beforeWrite(GetMemPtr(0x8c008100, 0), 7 * 2048);
 				libGDR_ReadSector(GetMemPtr(0x8c008100, 0), base_fad, 7, 2048);
 			}
 		}
@@ -642,6 +645,10 @@ static void reios_boot()
 	//setup syscalls
 	//find boot file
 	//boot it
+
+	// The program that was running may have asked for this, and its code is about to
+	// be written over with nothing to tell the recompiler
+	emu.getSh4Executor()->ResetCache();
 
 	memset(GetMemPtr(0x8C000000, 0), 0xFF, 64_KB);
 
