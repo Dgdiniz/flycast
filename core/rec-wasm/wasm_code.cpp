@@ -46,8 +46,14 @@ EM_JS(bool, flycast_instantiate, (const void *code, unsigned size), {
 	}
 });
 
-// Is a function whose body is a tail call a valid one?
+// Is a function whose body is a tail call a valid one? An iPhone or an iPad says that it is, but
+// PlayAgain (playagain.app), whose PPSSPP has a recompiler for a web page too, found that it closes
+// the whole page as a game opens with such code, and plays it without. An iPad may give itself a
+// Mac's name, and a Mac has no touch screen.
 EM_JS(bool, flycast_hasTailCalls, (), {
+	const name = navigator.userAgent;
+	if (/iPhone|iPad|iPod/.test(name) || (/Macintosh/.test(name) && navigator.maxTouchPoints > 1))
+		return false;
 	return WebAssembly.validate(new Uint8Array([
 		0, 97, 115, 109, 1, 0, 0, 0,
 		1, 4, 1, 96, 0, 0,
