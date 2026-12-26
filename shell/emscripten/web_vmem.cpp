@@ -33,6 +33,7 @@
 #include "hw/sh4/dyna/blockmanager.h"
 #include "rend/TexCache.h"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -76,7 +77,8 @@ void lockedWrite(void *p)
 	region_unlock(p, 1);
 }
 
-// The locked pages somebody may be writing to, and what each of them held
+// The memories somebody may be writing to, their locked pages, and what each page held
+static std::vector<void *> watchedMemories;
 static std::vector<std::pair<uintptr_t, u64>> watchedPages;
 
 static u64 hashPage(uintptr_t page) {
@@ -85,9 +87,10 @@ static u64 hashPage(uintptr_t page) {
 
 void watchWrites(void *start, size_t len)
 {
-	// Nothing ran since the last call
-	if (!watchedPages.empty())
+	// Nothing ran since the last call for this one
+	if (std::find(watchedMemories.begin(), watchedMemories.end(), start) != watchedMemories.end())
 		return;
+	watchedMemories.push_back(start);
 	const uintptr_t last = ((uintptr_t)start + len - 1) / PAGE_SIZE;
 	for (uintptr_t page = (uintptr_t)start / PAGE_SIZE; page <= last; page++)
 		if (lockedPages[page])
@@ -100,6 +103,7 @@ void findWrites()
 		if (lockedPages[page] && hashPage(page) != hash)
 			lockedWrite((void *)(page * PAGE_SIZE));
 	watchedPages.clear();
+	watchedMemories.clear();
 }
 
 bool region_set_exec(void *start, size_t len) {

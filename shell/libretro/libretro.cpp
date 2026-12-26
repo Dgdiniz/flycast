@@ -52,6 +52,8 @@
 #include "emulator.h"
 #include "hw/gdrom/gdromv3.h"
 #include "hw/sh4/sh4_mem.h"
+#include "hw/aica/aica_if.h"
+#include "hw/pvr/pvr_mem.h"
 #include "hw/sh4/sh4_sched.h"
 #include "keyboard_map.h"
 #include "hw/maple/maple_cfg.h"
@@ -2228,6 +2230,30 @@ static bool set_dx11_hw_render()
 #endif
 }
 
+// The console's memories: the main one at the address most games' pointers name it by, then the video chip's,
+// as it reads textures from it, and the sound chip's, where games reach them past the cache.
+static void set_memory_maps()
+{
+	retro_memory_descriptor descriptors[3] {};
+	descriptors[0].flags = RETRO_MEMDESC_SYSTEM_RAM;
+	descriptors[0].ptr = &mem_b[0];
+	descriptors[0].start = 0x8C000000;
+	descriptors[0].len = RAM_SIZE;
+	descriptors[0].addrspace = "RAM";
+	descriptors[1].flags = RETRO_MEMDESC_VIDEO_RAM;
+	descriptors[1].ptr = &vram[0];
+	descriptors[1].start = 0xA4000000;
+	descriptors[1].len = VRAM_SIZE;
+	descriptors[1].addrspace = "VRAM";
+	descriptors[2].flags = RETRO_MEMDESC_SYSTEM_RAM;
+	descriptors[2].ptr = &aica::aica_ram[0];
+	descriptors[2].start = 0xA0800000;
+	descriptors[2].len = ARAM_SIZE;
+	descriptors[2].addrspace = "ARAM";
+	retro_memory_map map { descriptors, 3 };
+	environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &map);
+}
+
 // Loading/unloading games
 bool retro_load_game(const struct retro_game_info *game)
 {
@@ -2451,6 +2477,7 @@ bool retro_load_game(const struct retro_game_info *game)
 
 	// System may have changed - have to update hidden core options
 	set_variable_visibility();
+	set_memory_maps();
 
 	return true;
 }
@@ -2475,11 +2502,16 @@ void retro_unload_game()
 // Memory/Serialization
 void *retro_get_memory_data(unsigned type)
 {
+   // The frontend may write there with this pointer
    if (type == RETRO_MEMORY_SYSTEM_RAM)
    {
-      // The frontend may write there with this pointer
       virtmem::watchWrites(&mem_b[0], RAM_SIZE);
       return &mem_b[0];
+   }
+   if (type == RETRO_MEMORY_VIDEO_RAM)
+   {
+      virtmem::watchWrites(&vram[0], VRAM_SIZE);
+      return &vram[0];
    }
    return nullptr;
 }
@@ -2488,6 +2520,8 @@ size_t retro_get_memory_size(unsigned type)
 {
    if (type == RETRO_MEMORY_SYSTEM_RAM)
       return RAM_SIZE;
+   if (type == RETRO_MEMORY_VIDEO_RAM)
+      return VRAM_SIZE;
    return 0;
 }
 
